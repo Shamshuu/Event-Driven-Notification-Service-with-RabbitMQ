@@ -1,0 +1,59 @@
+services:
+  rabbitmq:
+    image: 'rabbitmq:3-management'
+    hostname: 'rabbitmq'
+    ports:
+      - '56730:5672'
+      - '15673:15672'
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 30s
+      retries: 3
+    networks:
+      - notification-network
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: notification_db
+    ports:
+      - '33070:3306'
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+       test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost"]
+       timeout: 20s
+       retries: 10
+    networks:
+      - notification-network
+
+  notification-service:
+    build: .
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    environment:
+      RABBITMQ_URI: amqp://guest:guest@rabbitmq:5672
+      DB_HOST: mysql
+      DB_USER: root
+      DB_PASS: rootpassword
+      DB_NAME: notification_db
+      PORT: 3000
+    ports:
+      - '30010:3000'
+    networks:
+      - notification-network
+
+networks:
+  notification-network:
+
+volumes:
+  mysql_data:
